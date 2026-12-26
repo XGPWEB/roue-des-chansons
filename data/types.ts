@@ -11,6 +11,8 @@ export type RoueConfig = {
   /** Identifiant d'URL : /<slug> */
   slug: string;
   titre: string;
+  /** Nom de la liste ci-dessous dans le menu ⚙ Animateur → Playlist */
+  playlist: string;
   /** Chanson d'ouverture (menu ⚙ Animateur → « Jouer la chanson d'ouverture ») */
   lancement?: Chanson;
   /** Tranches de la roue (12 recommandées, 6 minimum) */

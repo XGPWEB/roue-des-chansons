@@ -9,6 +9,7 @@ export const roues: RoueConfig[] = [
   {
     slug: "chansons",
     titre: "La Roue des Chansons",
+    playlist: "Vœux du personnel",
     lancement: { artiste: "Grégoire", titre: "Toi + Moi" },
     chansons: [
       { artiste: "Claude François", titre: "Alexandrie Alexandra" },

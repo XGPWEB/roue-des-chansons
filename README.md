@@ -1,7 +1,7 @@
 # 🎵 La Roue des Chansons
 
 Roue de tirage au sort verticale, en tambour façon jeu télévisé, pour les animations karaoké.
-Elle propose un mode triche (choisir discrètement la prochaine chanson), l'option « ne pas répéter les chansons », une chanson d'ouverture, le karaoké lu directement dans l'application, le plein écran, les photos des artistes et un éditeur pour changer les chansons ou tout refaire depuis le site.
+Elle propose un mode triche (choisir discrètement la prochaine chanson), l'option « ne pas répéter les chansons », une chanson d'ouverture, le karaoké lu directement dans l'application, le plein écran, les photos des artistes et des playlists à créer et modifier depuis le site.
 
 Stack : **Next.js 16 (App Router) · React 19 · TypeScript**. Le site est statique, sans base de données ; trois petites routes serveur interrogent Deezer (`/api/photo`, `/api/recherche`, sans clé) et YouTube (`/api/karaoke`, clé `YOUTUBE_API_KEY`). Il est déployé sur **Vercel**.
 
@@ -16,7 +16,7 @@ npm run dev        # http://localhost:3000
 | Je veux… | Fichier |
 |---|---|
 | Changer la liste **initiale** (celle que tout le monde voit) | `data/roues.ts` |
-| Changer les chansons pour une soirée, sans toucher au code | sur le site : **⚙ Animateur → ✏️ Modifier les chansons** (voir plus bas) |
+| Créer des playlists ou changer les chansons, sans toucher au code | sur le site : **⚙ Animateur → Playlist** (voir plus bas) |
 | Ajouter une autre roue (accessible sur `/<slug>`) | `data/roues.ts` : dupliquer un bloc |
 | Remplacer une photo d'artiste | champ `photo: "https://…"` (ou `"/photos/x.jpg"` déposé dans `public/photos/`) |
 | Fixer la vidéo karaoké d'une chanson | champ `karaoke: "https://youtu.be/…"`, ou dans l'éditeur du site (« Photo et lien karaoké ») |
@@ -51,13 +51,13 @@ Toute branche autre que `main` obtient une URL de prévisualisation, ce qui perm
 
 - **Espace** : tourner la roue ou fermer le résultat. **Échap** : fermer.
 - **⚙ Animateur** (en haut à droite) ouvre le menu de l'animateur :
+  - **Playlist** : cliquer sur une playlist pour la mettre sur la roue (impossible pendant que la roue tourne). **➕ Nouvelle playlist** en crée une, **✏️ Modifier les chansons** ouvre celle en cours : nom, recherche et ajout de chansons, ordre, mélange, chanson d'ouverture, suppression. La playlist du site, « Vœux du personnel » (nom et chansons dans `data/roues.ts`), n'est jamais modifiée : l'enregistrer après modification crée une nouvelle playlist. Chaque playlist garde ses propres chansons déjà tirées.
   - **Mode de tirage** : **🎲 Vraiment au hasard** (par défaut, aucune triche possible) ou **🎯 Triche**. En mode Triche, cliquer sur une chanson pour qu'elle sorte au prochain tour : la roue tourne normalement et s'arrête dessus. Le choix ne vaut que pour un tirage.
   - **Ne pas répéter les chansons** : une chanson tirée devient grise et ne ressort plus ; « ↺ Tout remettre en jeu » les remet toutes.
   - **🎤 Chanson d'ouverture** : joue la chanson prévue pour démarrer la soirée, sans tourner la roue.
-  - **✏️ Modifier les chansons** : rechercher et ajouter des chansons, modifier, réordonner, mélanger, supprimer, changer la chanson d'ouverture, repartir de la liste initiale ou de zéro.
   - **🙈 Masquer le menu pendant la partie** (ou touche **A**) : seul un ⚙ discret reste visible ; tout réapparaît quand la souris passe en haut de l'écran.
 - **Triche au clavier, invisible** (mode Triche uniquement) : taper le numéro d'une chanson (1, 2… 12, numéros visibles dans le menu et dans l'éditeur), puis Espace. **0** = retour au hasard. Rien ne s'affiche à l'écran.
-- La liste modifiée et les réglages sont mémorisés **dans le navigateur utilisé** uniquement. Pour préparer la soirée sur un autre ordinateur : *Exporter* puis *Importer* le fichier `.json`.
+- Les playlists et les réglages sont mémorisés **dans le navigateur utilisé** uniquement. Pour préparer la soirée sur un autre ordinateur : *Exporter* chaque playlist, puis là-bas *➕ Nouvelle playlist → Importer* le fichier `.json`.
 - Plan B sans internet : `npm run build && npm run start` sur le portable de la soirée (le karaoké, les photos et la recherche de chansons ont besoin du réseau ; sans réseau, la roue affiche les initiales).
 
 ## Après l'événement

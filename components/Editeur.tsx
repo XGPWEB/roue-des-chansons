@@ -2,55 +2,35 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Chanson } from "@/data/types";
-import { photoUrl } from "@/lib/utils";
+import { listeValide, MIN_CHANSONS, propre, type Liste } from "@/lib/playlists";
+import { photoUrl, slugify } from "@/lib/utils";
 import { Avatar } from "./Avatar";
-
-export type Liste = { lancement?: Chanson; chansons: Chanson[] };
 
 type Ligne = Chanson & { id: number };
 type Suggestion = { artiste: string; titre: string; photo: string | null };
 
-export const MIN_CHANSONS = 3;
 const CONSEILLE = 6;
 
 let compteur = 0;
 const ligne = (c: Partial<Chanson> = {}): Ligne => ({ id: ++compteur, artiste: "", titre: "", ...c });
 
-/** Nettoie une chanson (champs vides retirés) */
-const propre = ({ artiste, titre, photo, karaoke }: Chanson): Chanson => ({
-  artiste: artiste.trim(),
-  titre: titre.trim(),
-  ...(photo?.trim() ? { photo: photo.trim() } : {}),
-  ...(karaoke?.trim() ? { karaoke: karaoke.trim() } : {}),
-});
-
-/** Vérifie une liste importée ou relue du navigateur */
-export function listeValide(x: unknown): Liste | null {
-  if (!x || typeof x !== "object") return null;
-  const o = x as { chansons?: unknown; lancement?: unknown };
-  if (!Array.isArray(o.chansons)) return null;
-  const chansons = o.chansons
-    .filter((c): c is Chanson => !!c && typeof c.artiste === "string" && typeof c.titre === "string")
-    .map(propre);
-  if (chansons.length < MIN_CHANSONS) return null;
-  const l = o.lancement as Chanson | undefined;
-  const lancement = l && typeof l.artiste === "string" && typeof l.titre === "string" && l.titre.trim() ? l : undefined;
-  return { chansons, ...(lancement ? { lancement: propre(lancement) } : {}) };
-}
-
 export default function Editeur({
+  nom: nomInitial,
   actuelle,
   initiale,
-  personnalisee,
   onEnregistrer,
+  onSupprimer,
   onFermer,
 }: {
+  nom: string;
   actuelle: Liste;
   initiale: Liste;
-  personnalisee: boolean;
-  onEnregistrer: (l: Liste | null) => void;
+  onEnregistrer: (nom: string, l: Liste) => void;
+  /** Absent pour une playlist pas encore enregistrée */
+  onSupprimer?: () => void;
   onFermer: () => void;
 }) {
+  const [nom, setNom] = useState(nomInitial);
   const [lignes, setLignes] = useState<Ligne[]>(() => actuelle.chansons.map((c) => ligne(c)));
   const [lancement, setLancement] = useState<Chanson>(actuelle.lancement ?? { artiste: "", titre: "" });
   const [q, setQ] = useState("");
@@ -109,25 +89,28 @@ export default function Editeur({
   const incompletes = lignes.length - remplies.length;
 
   const enregistrer = () => {
+    if (!nom.trim()) return setErreur("Donnez un nom à la playlist.");
     if (incompletes) return setErreur(`${incompletes} ligne(s) sans artiste ou sans titre : complétez-les ou supprimez-les.`);
     if (remplies.length < MIN_CHANSONS) return setErreur(`Il faut au moins ${MIN_CHANSONS} chansons pour faire tourner la roue.`);
     const lanc = lancement.titre.trim() ? propre(lancement) : undefined;
-    onEnregistrer({ chansons: remplies.map(propre), ...(lanc ? { lancement: lanc } : {}) });
+    onEnregistrer(nom.trim(), { chansons: remplies.map(propre), ...(lanc ? { lancement: lanc } : {}) });
   };
 
   const exporter = () => {
-    const l = { chansons: lignes.map(propre), lancement };
+    const l = { nom: nom.trim(), chansons: lignes.map(propre), lancement };
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(l, null, 2)], { type: "application/json" }));
-    a.download = "roue-chansons.json";
+    a.download = `playlist-${slugify(nom) || "chansons"}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
   const importer = async (f?: File) => {
     if (!f) return;
     try {
-      const l = listeValide(JSON.parse(await f.text()));
+      const json = JSON.parse(await f.text());
+      const l = listeValide(json);
       if (!l) throw new Error();
+      if (typeof json.nom === "string" && json.nom.trim()) setNom(json.nom.trim().slice(0, 40));
       setLignes(l.chansons.map((c) => ligne(c)));
       setLancement(l.lancement ?? { artiste: "", titre: "" });
       setErreur(null);
@@ -138,15 +121,30 @@ export default function Editeur({
 
   return (
     <div className="modal" onClick={(e) => e.target === e.currentTarget && onFermer()}>
-      <div className="editeur" role="dialog" aria-label="Modifier les chansons">
+      <div className="editeur" role="dialog" aria-label="Playlist">
         <div className="ed-tete">
-          <h2>✏️ Chansons de la roue</h2>
+          <h2>✏️ Playlist</h2>
           <button className="btn" onClick={onFermer} aria-label="Fermer">
             ✕
           </button>
         </div>
 
         <div className="ed-corps">
+          <section>
+            <label className="ed-label" htmlFor="ed-nom">
+              Nom de la playlist
+            </label>
+            <input
+              id="ed-nom"
+              className="champ"
+              placeholder="Ex. Années 80, Disney, Slows…"
+              maxLength={40}
+              value={nom}
+              onChange={(e) => setNom(e.target.value)}
+              autoFocus={!nomInitial}
+            />
+          </section>
+
           <section>
             <label className="ed-label" htmlFor="ed-q">
               Rechercher une chanson
@@ -157,7 +155,7 @@ export default function Editeur({
               placeholder="Artiste ou titre… (ex. « Stromae », « Les lacs du Connemara »)"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              autoFocus
+              autoFocus={!!nomInitial}
             />
             {(recherche || suggestions.length > 0 || q.trim().length >= 2) && (
               <ul className="ed-sugg">
@@ -290,21 +288,17 @@ export default function Editeur({
               <input ref={fichier} type="file" accept="application/json,.json" hidden onChange={(e) => importer(e.target.files?.[0])} />
             </div>
             <p className="ed-note">
-              La liste est enregistrée dans ce navigateur uniquement. Pour la soirée sur un autre ordinateur : Exporter ici, puis Importer
-              là-bas.
+              Les playlists sont enregistrées dans ce navigateur uniquement. Pour la soirée sur un autre ordinateur : Exporter chaque
+              playlist ici, puis là-bas « ➕ Nouvelle playlist » et Importer.
             </p>
           </section>
         </div>
 
         <div className="ed-pied">
           {erreur && <span className="ed-alerte">{erreur}</span>}
-          {personnalisee && (
-            <button
-              className="btn"
-              onClick={() => confirm("Abandonner votre liste et revenir à la liste initiale du site ?") && onEnregistrer(null)}
-              title="Supprime la liste enregistrée dans ce navigateur"
-            >
-              Revenir au site d&apos;origine
+          {onSupprimer && (
+            <button className="btn" onClick={() => confirm(`Supprimer définitivement la playlist « ${nomInitial} » ?`) && onSupprimer()}>
+              🗑 Supprimer la playlist
             </button>
           )}
           <button className="btn" onClick={onFermer}>

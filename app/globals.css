@@ -133,6 +133,7 @@ header { min-height: 64px; }
   background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px;
 }
 .menu-liste button:hover { background: rgba(255,255,255,.08); }
+.menu-liste button:disabled { opacity: .5; cursor: default; }
 .menu-liste button.on { background: var(--gold); color: #2a1300; }
 .menu-liste .num { flex: 0 0 26px; text-align: center; font-weight: 900; opacity: .8; }
 .menu-nom { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Chanson, RoueConfig } from "@/data/types";
 import { audio, confettis, fanfare, tick } from "@/lib/effets";
+import { ecrireStock, lireStock, SITE, type Liste, type Playlist, type Stock } from "@/lib/playlists";
 import { photoUrl } from "@/lib/utils";
 import { Avatar } from "./Avatar";
-import Editeur, { listeValide, type Liste } from "./Editeur";
+import Editeur from "./Editeur";
 import Karaoke from "./Karaoke";
 
 const COULEURS = ["#d62839", "#f5c542", "#1e63d6", "#8e2bd1", "#12a150", "#ff7a1a"];
@@ -17,23 +18,23 @@ const ECHELLE = 0.9;
 
 type Resultat = { chanson: Chanson; type: "tirage" | "lancement" };
 /** triche = l'animateur peut choisir la prochaine chanson ; sinon tirage vraiment au hasard.
- *  retirer = ne pas répéter les chansons déjà tirées ; masque = header masqué pendant la partie */
-type Prefs = { triche: boolean; retirer: boolean; tirees: number[]; masque: boolean };
+ *  retirer = ne pas répéter les chansons déjà tirées ; tirees = chansons déjà tirées, par playlist ; masque = header masqué pendant la partie */
+type Prefs = { triche: boolean; retirer: boolean; tirees: Record<string, number[]>; masque: boolean };
 
 export default function Roue({ roue }: { roue: RoueConfig }) {
   const cle = `roue:${roue.slug}`;
-  const cleListe = `${cle}:liste`;
 
-  /* ---- liste de chansons : celle du site, ou celle modifiée dans ce navigateur ---- */
-  const [perso, setPerso] = useState<Liste | null>(null);
-  const [editeur, setEditeur] = useState(false);
+  /* ---- liste de chansons : celle du site, ou une playlist enregistrée dans ce navigateur ---- */
+  const [stock, setStock] = useState<Stock>({ active: SITE, playlists: [] });
+  const [editeur, setEditeur] = useState<"active" | "nouvelle" | null>(null);
   const [karaoke, setKaraoke] = useState<Chanson | null>(null);
-  const chansons = perso?.chansons ?? roue.chansons;
-  const lancementCh = perso ? perso.lancement : roue.lancement;
+  const playlist = stock.playlists.find((p) => p.id === stock.active);
+  const { chansons, lancement: lancementCh }: Liste = playlist ?? roue;
   const N = chansons.length;
   const STEP = 360 / N;
 
-  const [prefs, setPrefs] = useState<Prefs>({ triche: false, retirer: false, tirees: [], masque: false });
+  const [prefs, setPrefs] = useState<Prefs>({ triche: false, retirer: false, tirees: {}, masque: false });
+  const tirees = prefs.tirees[stock.active] ?? [];
   const [menu, setMenu] = useState(false);
   /** Mode triche : index de la chanson qui sortira au prochain tirage (null = hasard). Jamais affiché sur la roue. */
   const [forcee, setForcee] = useState<number | null>(null);
@@ -57,14 +58,20 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
 
   /* ---- préférences locales (ne pas répéter, chansons déjà tirées, header masqué) ---- */
   useEffect(() => {
+    const st = lireStock(roue.slug);
+    setStock(st);
     try {
       const s = JSON.parse(localStorage.getItem(cle) ?? "null");
-      if (s) setPrefs((p) => ({ ...p, triche: !!s.triche, retirer: !!s.retirer, tirees: Array.isArray(s.tirees) ? s.tirees : [], masque: !!s.masque }));
+      // Ancien format : un seul tableau, celui de la liste en cours
+      const dejaTirees = Array.isArray(s?.tirees) ? { [st.active]: s.tirees } : (s?.tirees ?? {});
+      if (s) {
+        const p: Prefs = { triche: !!s.triche, retirer: !!s.retirer, tirees: dejaTirees, masque: !!s.masque };
+        setPrefs(p);
+        // Conversion enregistrée tout de suite : sinon, après un changement de playlist, elle viserait la mauvaise
+        if (Array.isArray(s.tirees)) localStorage.setItem(cle, JSON.stringify(p));
+      }
     } catch {}
-    try {
-      setPerso(listeValide(JSON.parse(localStorage.getItem(cleListe) ?? "null")));
-    } catch {}
-  }, [cle, cleListe]);
+  }, [cle, roue.slug]);
   const majPrefs = useCallback(
     (f: (p: Prefs) => Prefs) =>
       setPrefs((p) => {
@@ -76,6 +83,10 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
       }),
     [cle],
   );
+  const majTirees = useCallback(
+    (id: string, f: (t: number[]) => number[]) => majPrefs((p) => ({ ...p, tirees: { ...p.tirees, [id]: f(p.tirees[id] ?? []) } })),
+    [majPrefs],
+  );
 
   const afficherToast = useCallback((m: string, duree = 2600) => {
     setToast(m);
@@ -83,19 +94,31 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
     toastTimer.current = setTimeout(() => setToast(null), duree);
   }, []);
 
-  const enregistrerListe = (l: Liste | null) => {
-    try {
-      if (l) localStorage.setItem(cleListe, JSON.stringify(l));
-      else localStorage.removeItem(cleListe);
-    } catch {
-      afficherToast("Impossible d'enregistrer dans ce navigateur (navigation privée ?)");
-    }
-    setPerso(l);
+  /* ---- playlists ---- */
+  const majStock = (s: Stock, message: string) => {
+    setStock(s);
     setForcee(null);
     rot.current = 0; // le nombre de tranches a pu changer : on repart d'une tranche bien alignée
-    majPrefs((p) => ({ ...p, tirees: [] }));
-    setEditeur(false);
-    afficherToast(l ? `Liste enregistrée : ${l.chansons.length} chansons` : "Liste initiale du site rétablie");
+    dessiner(); // même nombre de tranches : rien d'autre ne redessine la roue
+    afficherToast(ecrireStock(roue.slug, s) ? message : "Impossible d'enregistrer dans ce navigateur (navigation privée ?)");
+  };
+  const choisirPlaylist = (id: string, nom: string) => {
+    setMenu(false);
+    if (id !== stock.active) majStock({ ...stock, active: id }, `Playlist : ${nom}`);
+  };
+  const enregistrerPlaylist = (nom: string, l: Liste) => {
+    // La liste du site n'est jamais modifiée : l'enregistrer crée une nouvelle playlist
+    const modifiee = editeur === "active" ? playlist : undefined;
+    const p: Playlist = { ...l, nom, id: modifiee?.id ?? Date.now().toString(36) };
+    const playlists = modifiee ? stock.playlists.map((x) => (x.id === p.id ? p : x)) : [...stock.playlists, p];
+    majStock({ active: p.id, playlists }, `« ${nom} » enregistrée : ${l.chansons.length} chansons`);
+    majTirees(p.id, () => []);
+    setEditeur(null);
+  };
+  const supprimerPlaylist = (p: Playlist) => {
+    majStock({ active: SITE, playlists: stock.playlists.filter((x) => x.id !== p.id) }, `« ${p.nom} » supprimée`);
+    majTirees(p.id, () => []);
+    setEditeur(null);
   };
 
   /* ---- rendu 3D (impératif, 60 i/s pendant la rotation) ---- */
@@ -162,7 +185,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
     if (enCours) return;
     audio();
     setMenu(false);
-    const candidats = chansons.map((_, i) => i).filter((i) => !(prefs.retirer && prefs.tirees.includes(i)));
+    const candidats = chansons.map((_, i) => i).filter((i) => !(prefs.retirer && tirees.includes(i)));
     const triche = prefs.triche && forcee !== null && forcee < N ? forcee : null;
     if (triche === null && !candidats.length) {
       afficherToast("Toutes les chansons ont été tirées : ⚙ Animateur → « Tout remettre en jeu »");
@@ -196,13 +219,13 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
       dessiner();
       setEnCours(false);
       setTimeout(() => {
-        if (prefs.retirer && !prefs.tirees.includes(cible)) majPrefs((p) => ({ ...p, tirees: [...p.tirees, cible] }));
+        if (prefs.retirer) majTirees(stock.active, (t) => (t.includes(cible) ? t : [...t, cible]));
         setResultat({ chanson: chansons[cible], type: "tirage" });
         celebrer();
       }, 350);
     };
     requestAnimationFrame(frame);
-  }, [enCours, chansons, N, prefs, forcee, STEP, dessiner, majPrefs, celebrer, afficherToast]);
+  }, [enCours, chansons, N, prefs, tirees, stock.active, forcee, STEP, dessiner, majTirees, celebrer, afficherToast]);
 
   const lancement = () => {
     if (!lancementCh) return;
@@ -261,12 +284,15 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
     return () => removeEventListener("keydown", onKey);
   }, [resultat, tourner, editeur, karaoke, basculerMasque, N, prefs.triche]);
 
-  const nbTirees = prefs.tirees.filter((i) => i < N).length;
+  const nbTirees = tirees.filter((i) => i < N).length;
 
   return (
     <div className="ecran" style={{ ["--H" as string]: `${H}px`, ["--R" as string]: `${R}px`, ["--W" as string]: `${Math.round(H * RATIO)}px` }}>
       <header className={prefs.masque ? "masque" : ""}>
-        <h1>🎵 {roue.titre}</h1>
+        <h1>
+          🎵 {roue.titre}
+          {playlist && ` · ${playlist.nom}`}
+        </h1>
         <div className="hd-actions">
           <button className="btn hd-plein" onClick={pleinEcran}>
             ⛶ Plein écran
@@ -285,6 +311,41 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
               <>
                 <div className="menu-fond" onClick={() => setMenu(false)} />
                 <div className="menu" aria-label="Réglages de l'animateur">
+                  <section>
+                    <h3>Playlist</h3>
+                    <div className="menu-liste" role="radiogroup" aria-label="Playlist">
+                      {[{ id: SITE, nom: roue.playlist, chansons: roue.chansons }, ...stock.playlists].map((p) => (
+                        <button
+                          key={p.id}
+                          role="radio"
+                          aria-checked={p.id === stock.active}
+                          className={p.id === stock.active ? "on" : ""}
+                          disabled={enCours}
+                          onClick={() => choisirPlaylist(p.id, p.nom)}
+                        >
+                          <span className="menu-nom">
+                            {p.nom} <small>{p.chansons.length} chansons</small>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="menu-ligne">
+                      {(["nouvelle", "active"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          className="btn petit"
+                          disabled={enCours}
+                          onClick={() => {
+                            setMenu(false);
+                            setEditeur(mode);
+                          }}
+                        >
+                          {mode === "nouvelle" ? "➕ Nouvelle playlist" : "✏️ Modifier les chansons"}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
                   <section>
                     <h3>Mode de tirage</h3>
                     <div className="menu-modes" role="radiogroup" aria-label="Mode de tirage">
@@ -360,7 +421,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
                           className="btn petit"
                           disabled={!nbTirees}
                           onClick={() => {
-                            majPrefs((p) => ({ ...p, tirees: [] }));
+                            majTirees(stock.active, () => []);
                             afficherToast("Toutes les chansons sont remises en jeu");
                           }}
                         >
@@ -376,15 +437,6 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
                         🎤 Chanson d&apos;ouverture : {lancementCh.titre}
                       </button>
                     )}
-                    <button
-                      className="btn"
-                      onClick={() => {
-                        setMenu(false);
-                        setEditeur(true);
-                      }}
-                    >
-                      ✏️ Modifier les chansons{perso ? " (liste perso)" : ""}
-                    </button>
                     <button className="btn" onClick={basculerMasque}>
                       {prefs.masque ? "👁 Réafficher le menu en permanence" : "🙈 Masquer le menu pendant la partie"} <kbd>A</kbd>
                     </button>
@@ -412,7 +464,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
             >
               {chansons.map((c, i) => {
                 const coul = COULEURS[i % COULEURS.length];
-                const sortie = prefs.tirees.includes(i);
+                const sortie = tirees.includes(i);
                 return (
                   <div
                     key={i}
@@ -473,11 +525,12 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
 
       {editeur && (
         <Editeur
-          actuelle={{ chansons, lancement: lancementCh }}
+          nom={editeur === "active" ? (playlist?.nom ?? "Ma liste") : ""}
+          actuelle={editeur === "active" ? { chansons, lancement: lancementCh } : { chansons: [] }}
           initiale={{ chansons: roue.chansons, lancement: roue.lancement }}
-          personnalisee={!!perso}
-          onEnregistrer={enregistrerListe}
-          onFermer={() => setEditeur(false)}
+          onEnregistrer={enregistrerPlaylist}
+          onSupprimer={editeur === "active" && playlist ? () => supprimerPlaylist(playlist) : undefined}
+          onFermer={() => setEditeur(null)}
         />
       )}
 
