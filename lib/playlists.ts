@@ -42,14 +42,16 @@ const lire = (k: string): unknown => {
   }
 };
 
-export function lireStock(slug: string): Stock {
+/** idsSite : playlists supplémentaires du site, qui peuvent aussi être la playlist active */
+export function lireStock(slug: string, idsSite: string[] = []): Stock {
   const s = lire(cle(slug)) as { active?: unknown; playlists?: unknown } | null;
   if (s && Array.isArray(s.playlists)) {
     const playlists = s.playlists.flatMap((p): Playlist[] => {
       const l = listeValide(p);
       return l && typeof p.id === "string" && typeof p.nom === "string" ? [{ ...l, id: p.id, nom: p.nom }] : [];
     });
-    return { active: playlists.find((p) => p.id === s.active)?.id ?? SITE, playlists };
+    const active = [...playlists.map((p) => p.id), ...idsSite].find((id) => id === s.active) ?? SITE;
+    return { active, playlists };
   }
   // Avant les playlists, une seule liste modifiée était enregistrée : elle devient la première playlist
   const ancienne = listeValide(lire(`roue:${slug}:liste`));

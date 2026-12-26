@@ -28,7 +28,9 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
   const [stock, setStock] = useState<Stock>({ active: SITE, playlists: [] });
   const [editeur, setEditeur] = useState<"active" | "nouvelle" | null>(null);
   const [karaoke, setKaraoke] = useState<Chanson | null>(null);
-  const playlist = stock.playlists.find((p) => p.id === stock.active);
+  /** Playlist de ce navigateur (modifiable), sinon playlist supplémentaire du site (protégée) */
+  const perso = stock.playlists.find((p) => p.id === stock.active);
+  const playlist = perso ?? roue.playlists?.find((p) => p.id === stock.active);
   const { chansons, lancement: lancementCh }: Liste = playlist ?? roue;
   const N = chansons.length;
   const STEP = 360 / N;
@@ -58,7 +60,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
 
   /* ---- préférences locales (ne pas répéter, chansons déjà tirées, header masqué) ---- */
   useEffect(() => {
-    const st = lireStock(roue.slug);
+    const st = lireStock(roue.slug, roue.playlists?.map((p) => p.id));
     setStock(st);
     try {
       const s = JSON.parse(localStorage.getItem(cle) ?? "null");
@@ -71,7 +73,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
         if (Array.isArray(s.tirees)) localStorage.setItem(cle, JSON.stringify(p));
       }
     } catch {}
-  }, [cle, roue.slug]);
+  }, [cle, roue]);
   const majPrefs = useCallback(
     (f: (p: Prefs) => Prefs) =>
       setPrefs((p) => {
@@ -107,8 +109,8 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
     if (id !== stock.active) majStock({ ...stock, active: id }, `Playlist : ${nom}`);
   };
   const enregistrerPlaylist = (nom: string, l: Liste) => {
-    // La liste du site n'est jamais modifiée : l'enregistrer crée une nouvelle playlist
-    const modifiee = editeur === "active" ? playlist : undefined;
+    // Les playlists du site ne sont jamais modifiées : les enregistrer crée une nouvelle playlist
+    const modifiee = editeur === "active" ? perso : undefined;
     const p: Playlist = { ...l, nom, id: modifiee?.id ?? Date.now().toString(36) };
     const playlists = modifiee ? stock.playlists.map((x) => (x.id === p.id ? p : x)) : [...stock.playlists, p];
     majStock({ active: p.id, playlists }, `« ${nom} » enregistrée : ${l.chansons.length} chansons`);
@@ -314,7 +316,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
                   <section>
                     <h3>Playlist</h3>
                     <div className="menu-liste" role="radiogroup" aria-label="Playlist">
-                      {[{ id: SITE, nom: roue.playlist, chansons: roue.chansons }, ...stock.playlists].map((p) => (
+                      {[{ id: SITE, nom: roue.playlist, chansons: roue.chansons }, ...(roue.playlists ?? []), ...stock.playlists].map((p) => (
                         <button
                           key={p.id}
                           role="radio"
@@ -525,11 +527,11 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
 
       {editeur && (
         <Editeur
-          nom={editeur === "active" ? (playlist?.nom ?? "Ma liste") : ""}
+          nom={editeur === "active" ? (perso?.nom ?? "Ma liste") : ""}
           actuelle={editeur === "active" ? { chansons, lancement: lancementCh } : { chansons: [] }}
           initiale={{ chansons: roue.chansons, lancement: roue.lancement }}
           onEnregistrer={enregistrerPlaylist}
-          onSupprimer={editeur === "active" && playlist ? () => supprimerPlaylist(playlist) : undefined}
+          onSupprimer={editeur === "active" && perso ? () => supprimerPlaylist(perso) : undefined}
           onFermer={() => setEditeur(null)}
         />
       )}

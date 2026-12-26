@@ -7,6 +7,9 @@ export type Chanson = {
   karaoke?: string;
 };
 
+/** Playlist supplémentaire du site : visible par tout le monde, jamais modifiée depuis le navigateur */
+export type PlaylistSite = { id: string; nom: string; lancement?: Chanson; chansons: Chanson[] };
+
 export type RoueConfig = {
   /** Identifiant d'URL : /<slug> */
   slug: string;
@@ -17,4 +20,6 @@ export type RoueConfig = {
   lancement?: Chanson;
   /** Tranches de la roue (12 recommandées, 6 minimum) */
   chansons: Chanson[];
+  /** Autres playlists du site, proposées dans le même menu (id unique, à ne plus changer ensuite) */
+  playlists?: PlaylistSite[];
 };

@@ -17,6 +17,7 @@ npm run dev        # http://localhost:3000
 |---|---|
 | Changer la liste **initiale** (celle que tout le monde voit) | `data/roues.ts` |
 | Créer des playlists ou changer les chansons, sans toucher au code | sur le site : **⚙ Animateur → Playlist** (voir plus bas) |
+| Ajouter une playlist au site, visible sur tous les appareils | `data/roues.ts` : dupliquer un bloc de `playlists` (avec un nouvel `id`) |
 | Ajouter une autre roue (accessible sur `/<slug>`) | `data/roues.ts` : dupliquer un bloc |
 | Remplacer une photo d'artiste | champ `photo: "https://…"` (ou `"/photos/x.jpg"` déposé dans `public/photos/`) |
 | Fixer la vidéo karaoké d'une chanson | champ `karaoke: "https://youtu.be/…"`, ou dans l'éditeur du site (« Photo et lien karaoké ») |
@@ -51,7 +52,7 @@ Toute branche autre que `main` obtient une URL de prévisualisation, ce qui perm
 
 - **Espace** : tourner la roue ou fermer le résultat. **Échap** : fermer.
 - **⚙ Animateur** (en haut à droite) ouvre le menu de l'animateur :
-  - **Playlist** : cliquer sur une playlist pour la mettre sur la roue (impossible pendant que la roue tourne). **➕ Nouvelle playlist** en crée une, **✏️ Modifier les chansons** ouvre celle en cours : nom, recherche et ajout de chansons, ordre, mélange, chanson d'ouverture, suppression. La playlist du site, « Vœux du personnel » (nom et chansons dans `data/roues.ts`), n'est jamais modifiée : l'enregistrer après modification crée une nouvelle playlist. Chaque playlist garde ses propres chansons déjà tirées.
+  - **Playlist** : cliquer sur une playlist pour la mettre sur la roue (impossible pendant que la roue tourne). **➕ Nouvelle playlist** en crée une, **✏️ Modifier les chansons** ouvre celle en cours : nom, recherche et ajout de chansons, ordre, mélange, chanson d'ouverture, suppression. Les playlists du site, « Vœux du personnel » et « Soirée en famille » (dans `data/roues.ts`), ne sont jamais modifiées : en enregistrer une après modification crée une nouvelle playlist. Chaque playlist garde ses propres chansons déjà tirées.
   - **Mode de tirage** : **🎲 Vraiment au hasard** (par défaut, aucune triche possible) ou **🎯 Triche**. En mode Triche, cliquer sur une chanson pour qu'elle sorte au prochain tour : la roue tourne normalement et s'arrête dessus. Le choix ne vaut que pour un tirage.
   - **Ne pas répéter les chansons** : une chanson tirée devient grise et ne ressort plus ; « ↺ Tout remettre en jeu » les remet toutes.
   - **🎤 Chanson d'ouverture** : joue la chanson prévue pour démarrer la soirée, sans tourner la roue.
