@@ -36,7 +36,7 @@ h1 {
 main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding-bottom: 8px; position: relative; z-index: 2; min-height: 0; }
 
 .frame {
-  position: relative; width: min(calc(var(--W) + 70px), 94vw); height: calc(var(--R) * 2 + 40px);
+  position: relative; width: min(calc(var(--W) + 70px), 94vw); height: calc(var(--D) + 40px);
   border-radius: 28px; padding: 20px 35px;
   background: linear-gradient(180deg, #3b2400, #7a4f00 15%, #c99a2e 50%, #7a4f00 85%, #3b2400);
   box-shadow: 0 0 0 4px #2a1700, 0 25px 60px rgba(0,0,0,.7), 0 0 80px rgba(245,197,66,.25);
@@ -70,6 +70,11 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; just
 .ar { font-size: calc(var(--H) * .17); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ti { font-size: calc(var(--H) * .3); font-weight: 900; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 3px rgba(0,0,0,.35); }
 .face.dark .ti { text-shadow: none; }
+
+@media (max-width: 640px) {
+  .face { gap: 10px; padding: 0 10px; }
+  .face .ti { font-size: calc(var(--H) * .26); }
+}
 
 .ptr { position: absolute; top: 50%; width: 0; height: 0; z-index: 4; transform: translateY(-50%); filter: drop-shadow(0 3px 3px rgba(0,0,0,.6)); transition: transform .06s; }
 .ptr.l { left: 4px; border-top: calc(var(--H) * .24) solid transparent; border-bottom: calc(var(--H) * .24) solid transparent; border-left: calc(var(--H) * .36) solid #ff2d55; }

@@ -15,6 +15,19 @@ const CLAIRES = new Set(["#f5c542"]);
 const RATIO = 6.5;
 /** Part de la place disponible occupée par la roue (1 = tout l'écran) */
 const ECHELLE = 0.9;
+/** Au-delà de ce nombre de chansons, les tranches seraient trop fines : la roue est élargie et remplit tout le cadre */
+const LONGUE = 12;
+const RATIO_LONGUE = 7.5;
+/** … et ses tranches gardent cette hauteur sur un petit écran : le cadre montre alors moins de chansons à la fois */
+const MIN_LONGUE = 80;
+/** Distance de perspective, identique à `perspective` de .window dans globals.css */
+const PERSPECTIVE = 900;
+const rayon = (H: number, N: number) => H / 2 / Math.tan(Math.PI / N);
+/** Hauteur intérieure du cadre. La perspective rapetisse le tambour : pour une longue liste, le cadre épouse sa taille visible */
+const hauteurCadre = (H: number, N: number) => {
+  const R = rayon(H, N);
+  return N > LONGUE ? (2.08 * R) / Math.sqrt(1 + (2 * R) / PERSPECTIVE) : 2 * R;
+};
 
 type Resultat = { chanson: Chanson; type: "tirage" | "lancement" };
 /** triche = l'animateur peut choisir la prochaine chanson ; sinon tirage vraiment au hasard.
@@ -44,9 +57,11 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
   const [resultat, setResultat] = useState<Resultat | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [H, setH] = useState(92);
+  const [cadreH, setCadreH] = useState(() => hauteurCadre(92, N));
   const [ampoules, setAmpoules] = useState<{ x: number; y: number }[]>([]);
 
-  const R = H / 2 / Math.tan(Math.PI / N);
+  const R = rayon(H, N);
+  const ratio = N > LONGUE ? RATIO_LONGUE : RATIO;
   const rot = useRef(0);
   const tambour = useRef<HTMLDivElement>(null);
   const faces = useRef<(HTMLDivElement | null)[]>([]);
@@ -138,18 +153,22 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
   /* ---- taille responsive + ampoules du cadre ---- */
   useEffect(() => {
     // La roue occupe tout l'écran disponible : hauteur d'une tranche (H) calculée pour que
-    // cadre + bouton + header tiennent en hauteur, et que la roue (largeur = H × RATIO) tienne en largeur.
+    // cadre + bouton + header tiennent en hauteur, et que la roue (largeur = H × ratio) tienne en largeur.
     const dimensionner = () => {
-      const t = Math.tan(Math.PI / N); // hauteur du tambour = H / t
       const { clientWidth: largeur, clientHeight: hauteur } = document.documentElement;
-      const parHauteur = (hauteur - 226) / (1 / t + 0.4);
-      const parLargeur = (largeur * 0.94 - 70) / RATIO;
-      setH(Math.round(Math.max(48, Math.min(240, parHauteur * ECHELLE, parLargeur * ECHELLE))));
+      const place = (hauteur - 226) * ECHELLE;
+      const parLargeur = ((largeur * 0.94 - 70) / ratio) * ECHELLE;
+      let h = Math.round(Math.max(48, Math.min(240, parLargeur)));
+      const mini = N > LONGUE ? MIN_LONGUE : 48;
+      while (h > mini && hauteurCadre(h, N) + 0.4 * h > place) h--;
+      setH(h);
+      const entier = hauteurCadre(h, N);
+      setCadreH(N > LONGUE ? Math.min(entier, Math.max(3 * h, place - 0.4 * h)) : entier);
     };
     dimensionner();
     addEventListener("resize", dimensionner);
     return () => removeEventListener("resize", dimensionner);
-  }, [N]);
+  }, [N, ratio]);
   useEffect(() => {
     const el = zoneAmpoules.current;
     if (!el) return;
@@ -289,7 +308,7 @@ export default function Roue({ roue }: { roue: RoueConfig }) {
   const nbTirees = tirees.filter((i) => i < N).length;
 
   return (
-    <div className="ecran" style={{ ["--H" as string]: `${H}px`, ["--R" as string]: `${R}px`, ["--W" as string]: `${Math.round(H * RATIO)}px` }}>
+    <div className="ecran" style={{ ["--H" as string]: `${H}px`, ["--R" as string]: `${R}px`, ["--W" as string]: `${Math.round(H * ratio)}px`, ["--D" as string]: `${Math.round(cadreH)}px` }}>
       <header className={prefs.masque ? "masque" : ""}>
         <h1>
           🎵 {roue.titre}
